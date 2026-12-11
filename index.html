@@ -1,0 +1,68 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ROUND X</title>
+<style>
+body {
+  background: #151515;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+  padding: 40px 20px;
+}
+h1 { font-size: 48px; font-style: italic; }
+span { color: #ff7900; }
+button {
+  background: #ff7900;
+  color: white;
+  padding: 22px;
+  border: none;
+  border-radius: 12px;
+  font-size: 20px;
+  font-weight: bold;
+  width: 100%;
+  max-width: 350px;
+}
+</style>
+</head>
+<body>
+<h1>ROUND <span>X</span></h1>
+<p>Teste de áudio simultâneo</p>
+<button onclick="testar()">TESTAR SOM</button>
+<p id="status"></p>
+<script>
+let ctx;
+async function testar() {
+  const status = document.getElementById('status');
+  try {
+    if ('audioSession' in navigator) {
+      navigator.audioSession.type = 'ambient';
+      status.textContent = 'Modo compartilhado solicitado';
+    } else {
+      status.textContent = 'Audio Session indisponível';
+    }
+    ctx = ctx || new (window.AudioContext ||
+      window.webkitAudioContext)();
+    await ctx.resume();
+    const t = ctx.currentTime;
+    [540, 810, 1270, 1980, 2840].forEach((f,i)=>{
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.4/(i+1),t);
+      g.gain.exponentialRampToValueAtTime(0.001,t+1.5);
+      o.connect(g);
+      g.connect(ctx.destination);
+      o.start(t);
+      o.stop(t+1.6);
+    });
+  } catch(e) {
+    status.textContent = e.message;
+  }
+}
+</script>
+</body>
+</html>
