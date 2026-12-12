@@ -145,7 +145,7 @@ async function importAudio(key,input){
  const file=input.files[0];
  if(!file)return;
  try{
-  await audioReady();
+  ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();
   const data=await file.arrayBuffer();
   await ctx.decodeAudioData(data.slice(0));
   await database;
