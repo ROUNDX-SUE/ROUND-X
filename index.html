@@ -101,7 +101,7 @@ let running=false,paused=false;
 let round=1,total=5,fight=180,rest=60;
 let phase='fight',deadline=0,remaining=0;
 let timer=null,events=[],explosionUntil=0;
-let warned=false,wakeLock=null;
+let warned=false,wakeLock=null,explosionStarting=false;
 
 function ambient(){
  if('audioSession' in navigator){
@@ -235,18 +235,40 @@ function planExplosions(){
 }
 
 async function startExplosion(){
-  if(!running||paused)return;
-  // O FIGHT é sempre a chamada. Depois dele, sortear uma das três músicas.
-  const musicKeys=['war','carnaval','bombin'];
-  const selected=musicKeys[Math.floor(Math.random()*musicKeys.length)];
-  const cue=await play('siren');
-  if(!running||paused)return;
-  const cueDuration=cue?.buffer?.duration||1;
-  explosionUntil=Date.now()+(cueDuration+15)*1000;
-  const source=await play(selected,15,cueDuration);
-  if(!running||paused||Date.now()>=explosionUntil){
-   if(source)try{source.stop()}catch(e){}
-  }else music=source;
+  if(!running||paused||explosionStarting||explosionUntil>Date.now())return;
+  explosionStarting=true;
+  try{
+    // Sortear somente entre as músicas realmente importadas neste navegador.
+    const available=['war','carnaval','bombin'].filter(key=>sounds[key]);
+    if(!available.length){
+      $('audioStatus').textContent='Nenhuma música de aceleração foi importada.';
+      return;
+    }
+    const selected=available[Math.floor(Math.random()*available.length)];
+
+    // A chamada FIGHT toca primeiro; a música entra logo após seu término.
+    const cue=await play('siren');
+    if(!running||paused)return;
+    if(!cue){
+      $('audioStatus').textContent='Importe o áudio FIGHT antes de iniciar a aceleração.';
+      return;
+    }
+    const cueDuration=Math.max(0.1,cue.buffer?.duration||1);
+    explosionUntil=Date.now()+(cueDuration+15)*1000;
+
+    const source=await play(selected,15,cueDuration);
+    if(!running||paused||!source){
+      if(source)try{source.stop()}catch(e){}
+      if(!source)$('audioStatus').textContent='Não foi possível iniciar a música sorteada. Confira se ela foi importada.';
+      return;
+    }
+    music=source;
+  }catch(e){
+    $('audioStatus').textContent='Falha ao reproduzir a aceleração. Confira os arquivos de áudio.';
+    explosionUntil=0;
+  }finally{
+    explosionStarting=false;
+  }
 }
 
 function stopExplosion(){
