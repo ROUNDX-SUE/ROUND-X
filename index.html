@@ -49,12 +49,8 @@ small{color:#aaa}
 <input id="fight" type="number" min="30" max="3600" value="180">
 <label>Descanso — segundos</label>
 <input id="rest" type="number" min="0" max="600" value="60">
-<label>Explosões surpresa por round</label>
-<select id="count">
-<option value="1">1 explosão</option>
-<option value="2">2 explosões</option>
-<option value="random" selected>1 ou 2 aleatoriamente</option>
-</select>
+<label>Acelerações por round</label>
+<input type="text" value="2 (fixas, em momentos aleatórios)" disabled>
 </div>
 
 <button class="start" id="start" onclick="startTraining()">INICIAR TREINO</button>
@@ -69,19 +65,23 @@ small{color:#aaa}
 <input type="file" onchange="importAudio('bell',this)">
 <button onclick="testSound('bell')">TESTAR SINO</button>
 
-<label>Sirene de explosão</label>
+<label>FIGHT — chamada antes da música</label>
 <input type="file" accept="audio/*" onchange="importAudio('siren',this)">
-<button onclick="testSound('siren')">TESTAR SIRENE</button>
+<button onclick="testSound('siren')">TESTAR FIGHT</button>
 
-<label>Phonk — rounds ímpares</label>
+<label>Phonk</label>
 <input type="file" accept="audio/*" onchange="importAudio('phonk',this)">
 <button onclick="testSound('phonk')">TESTAR PHONK</button>
 
-<label>War Drums — rounds pares</label>
+<label>War Drums</label>
 <input type="file" accept="audio/*" onchange="importAudio('war',this)">
 <button onclick="testSound('war')">TESTAR WAR DRUMS</button>
 
-<label>Batidas de madeira</label>
+<label>Bombin Sound</label>
+<input type="file" accept="audio/*" onchange="importAudio('bombin',this)">
+<button onclick="testSound('bombin')">TESTAR BOMBIN SOUND</button>
+
+<label>Batidas de madeira — aviso final</label>
 <input type="file" accept="audio/*" onchange="importAudio('wood',this)">
 <button onclick="testSound('wood')">TESTAR BATIDAS</button>
 
@@ -195,7 +195,7 @@ async function testSound(key){
   $('audioStatus').textContent='Importe este áudio primeiro.';
   return;
  }
- await play(key,15);
+ await play(key);
 }
 
 function stopSounds(){
@@ -215,26 +215,38 @@ function wood(){
 }
 
 function planExplosions(){
- const count=$('count').value;
- const n=count==='random'?1+Math.floor(Math.random()*2):Number(count);
- const max=fight-30;
- events=[];
- if(max<10)return;
- for(let i=0;i<200&&events.length<n;i++){
-  const t=10+Math.random()*(max-10);
-  if(events.every(x=>Math.abs(x-t)>=45))events.push(t);
- }
- events.sort((a,b)=>a-b);
+  events=[];
+  // Sempre duas acelerações. Cada música dura 15 s; reservar os últimos
+  // 15 s do round para o aviso amarelo. Não usar horários fixos.
+  const earliest=60;
+  const latest=fight-32; // reserva a chamada FIGHT e a música antes do aviso final
+  const minGap=25; // evita sobreposição entre chamada e música
+  if(latest<earliest || latest-earliest<minGap)return;
+  const candidates=[];
+  for(let t=earliest;t<=latest;t+=1)candidates.push(t);
+  for(let attempt=0;attempt<500&&events.length<2;attempt++){
+    const t=candidates[Math.floor(Math.random()*candidates.length)];
+    if(events.every(x=>Math.abs(x-t)>=minGap))events.push(t);
+  }
+  // Para durações curtas em que não seja possível separar dois eventos,
+  // não iniciar aceleração sobreposta.
+  if(events.length!==2)events=[];
+  events.sort((a,b)=>a-b);
 }
 
 async function startExplosion(){
- if(!running||paused)return;
- explosionUntil=Date.now()+15000;
- play('siren',1);
- const source=await play(round%2?'phonk':'war',15);
- if(!running||paused||Date.now()>=explosionUntil){
-  if(source)try{source.stop()}catch(e){}
- }else music=source;
+  if(!running||paused)return;
+  // O FIGHT é sempre a chamada. Depois dele, sortear uma das três músicas.
+  const musicKeys=['phonk','war','bombin'];
+  const selected=musicKeys[Math.floor(Math.random()*musicKeys.length)];
+  const cue=await play('siren');
+  if(!running||paused)return;
+  const cueDuration=cue?.buffer?.duration||1;
+  explosionUntil=Date.now()+(cueDuration+15)*1000;
+  const source=await play(selected,15,cueDuration);
+  if(!running||paused||Date.now()>=explosionUntil){
+   if(source)try{source.stop()}catch(e){}
+  }else music=source;
 }
 
 function stopExplosion(){
@@ -258,7 +270,7 @@ function paint(seconds){
  if(phase==='rest'){
   color='#b52d35';text='DESCANSO';
  }else if(explosionUntil>Date.now()){
-  color='#e66b00';text='EXPLOSÃO';
+  color='#e66b00';text='ACELERAÇÃO';
   $('explosion').textContent=
    Math.ceil((explosionUntil-Date.now())/1000)+' s';
  }else if(seconds<=15){
