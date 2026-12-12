@@ -1,0 +1,403 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#111111">
+<title>ROUND X</title>
+<style>
+*{box-sizing:border-box}
+body{background:#111;color:white;font-family:Arial,sans-serif;margin:0;padding:20px;text-align:center}
+main{max-width:480px;margin:auto}
+h1{font-size:48px;font-style:italic;margin:12px 0}
+h1 span{color:#ff7900}
+.subtitle{color:#aaa;letter-spacing:4px;font-size:12px}
+.panel{background:#202020;padding:18px;border-radius:18px;margin:18px 0}
+label{display:block;text-align:left;color:#ccc;font-size:14px;margin:12px 0 6px}
+input,select{width:100%;background:#303030;color:white;border:1px solid #444;border-radius:9px;padding:12px;font-size:18px}
+button{width:100%;padding:16px;margin:5px 0;border:0;border-radius:10px;font-size:17px;font-weight:bold;background:#333;color:white}
+.start{background:#ff7900;color:#111}
+.end{background:#8b2525}
+.timer{font-size:clamp(70px,20vw,110px);font-weight:bold;font-variant-numeric:tabular-nums}
+#display{border-radius:20px;padding:25px 8px;background:#202020}
+#phase{font-size:24px;font-weight:bold;letter-spacing:3px}
+#roundLabel{font-size:18px;margin:12px}
+#explosion{font-size:20px;font-weight:bold;min-height:28px}
+details{text-align:left}
+summary{cursor:pointer;font-weight:bold}
+small{color:#aaa}
+</style>
+</head>
+<body>
+<main>
+<h1>ROUND <span>X</span></h1>
+<div class="subtitle">MUAY THAI TIMER</div>
+
+<div id="display">
+<div id="phase">PRONTO</div>
+<div id="roundLabel">ROUND 1</div>
+<div class="timer" id="clock">03:00</div>
+<div id="explosion"></div>
+</div>
+
+<div class="panel" id="settings">
+<label>Quantidade de rounds</label>
+<input id="rounds" type="number" min="1" max="100" value="5">
+<label>Duração do round — segundos</label>
+<input id="fight" type="number" min="30" max="3600" value="180">
+<label>Descanso — segundos</label>
+<input id="rest" type="number" min="0" max="600" value="60">
+<label>Acelerações por round</label>
+<input type="text" value="2 (fixas, em momentos aleatórios)" disabled>
+</div>
+
+<button class="start" id="start" onclick="startTraining()">INICIAR TREINO</button>
+<button id="pause" onclick="pauseTraining()" hidden>PAUSAR</button>
+<button class="end" id="end" onclick="endTraining()" hidden>ENCERRAR TREINO</button>
+
+<div class="panel">
+<details>
+<summary>CONFIGURAÇÕES DE ÁUDIO</summary>
+
+<label>Sino de ringue</label>
+<input type="file" onchange="importAudio('bell',this)">
+<button onclick="testSound('bell')">TESTAR SINO</button>
+
+<label>FIGHT — chamada antes da música</label>
+<input type="file" accept="audio/*" onchange="importAudio('siren',this)">
+<button onclick="testSound('siren')">TESTAR FIGHT</button>
+
+<label>Carnaval</label>
+<input type="file" accept="audio/*" onchange="importAudio('carnaval',this)">
+<button onclick="testSound('carnaval')">TESTAR CARNAVAL</button>
+
+<label>War Drums</label>
+<input type="file" accept="audio/*" onchange="importAudio('war',this)">
+<button onclick="testSound('war')">TESTAR WAR DRUMS</button>
+
+<label>Bombin Sound</label>
+<input type="file" accept="audio/*" onchange="importAudio('bombin',this)">
+<button onclick="testSound('bombin')">TESTAR BOMBIN SOUND</button>
+
+<label>Batidas de madeira — aviso final</label>
+<input type="file" accept="audio/*" onchange="importAudio('wood',this)">
+<button onclick="testSound('wood')">TESTAR BATIDAS</button>
+
+<label>Volume dos sinais</label>
+<input id="volume" type="range" min="0" max="1" step="0.05" value="1">
+<p id="audioStatus"><small>Importe seus arquivos de áudio.</small></p>
+</details>
+</div>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+let ctx,db;
+let sounds={},sources=new Set();
+let music=null;
+let running=false,paused=false;
+let round=1,total=5,fight=180,rest=60;
+let phase='fight',deadline=0,remaining=0;
+let timer=null,events=[],explosionUntil=0;
+let warned=false,wakeLock=null;
+
+function ambient(){
+ if('audioSession' in navigator){
+  try{navigator.audioSession.type='playback'}catch(e){}
+ }
+}
+
+async function audioReady(){
+ ambient();
+ ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();
+ await ctx.resume();
+}
+
+const database=new Promise((resolve,reject)=>{
+ const req=indexedDB.open('round-x-audio',1);
+ req.onupgradeneeded=()=>{
+  req.result.createObjectStore('sounds');
+ };
+ req.onsuccess=()=>{db=req.result;resolve(db)};
+ req.onerror=()=>reject(req.error);
+});
+
+async function loadSounds(){
+ try{
+ await database;
+ const req=db.transaction('sounds').objectStore('sounds').openCursor();
+ req.onsuccess=async()=>{
+  const c=req.result;
+  if(c){
+   sounds[c.key]=c.value;
+   c.continue();
+  }
+ };
+ }catch(e){
+ $('audioStatus').textContent='Armazenamento local indisponível.';
+ }
+}
+loadSounds().then(async()=>{
+  try{
+    const response=await fetch('./sino.mp3');
+    if(!response.ok)throw new Error();
+    sounds['bell']=await response.arrayBuffer();
+    $('audioStatus').textContent='Sino de ringue pronto.';
+  }catch(e){
+    $('audioStatus').textContent='Erro ao carregar o sino.';
+  }
+});
+
+async function importAudio(key,input){
+ const file=input.files[0];
+ if(!file)return;
+ try{
+  ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();
+  const data=await file.arrayBuffer();
+  await ctx.decodeAudioData(data.slice(0));
+  await database;
+  const tx=db.transaction('sounds','readwrite');
+  tx.objectStore('sounds').put(data,key);
+  tx.oncomplete=()=>{
+   sounds[key]=data;
+   $('audioStatus').textContent='Áudio salvo: '+file.name;
+  };
+  tx.onerror=()=>{
+   $('audioStatus').textContent='Não foi possível salvar o áudio.';
+  };
+ }catch(e){
+ $('audioStatus').textContent='Não foi possível importar este arquivo.';
+ }
+}
+
+async function play(key,limit=0,delay=0){
+ if(!sounds[key])return null;
+ await audioReady();
+ const buffer=await ctx.decodeAudioData(sounds[key].slice(0));
+ const source=ctx.createBufferSource();
+ const gain=ctx.createGain();
+ source.buffer=buffer;
+ gain.gain.value=Number($('volume').value);
+ source.connect(gain);
+ gain.connect(ctx.destination);
+ sources.add(source);
+ source.onended=()=>sources.delete(source);
+ const when=ctx.currentTime+delay;
+ source.start(when);
+ if(limit)source.stop(when+limit);
+ return source;
+}
+
+async function testSound(key){
+ if(!sounds[key]){
+  $('audioStatus').textContent='Importe este áudio primeiro.';
+  return;
+ }
+ await play(key);
+}
+
+function stopSounds(){
+ for(const s of sources){
+  try{s.stop()}catch(e){}
+ }
+ sources.clear();
+ music=null;
+}
+
+function bell(n){
+ for(let i=0;i<n;i++)play('bell',1.2,i*0.65);
+}
+
+function wood(){
+ for(let i=0;i<3;i++)play('wood',0.2,i*0.25);
+}
+
+function planExplosions(){
+  events=[];
+  // Sempre duas acelerações. Cada música dura 15 s; reservar os últimos
+  // 15 s do round para o aviso amarelo. Não usar horários fixos.
+  const earliest=60;
+  const latest=fight-32; // reserva a chamada FIGHT e a música antes do aviso final
+  const minGap=25; // evita sobreposição entre chamada e música
+  if(latest<earliest || latest-earliest<minGap)return;
+  const candidates=[];
+  for(let t=earliest;t<=latest;t+=1)candidates.push(t);
+  for(let attempt=0;attempt<500&&events.length<2;attempt++){
+    const t=candidates[Math.floor(Math.random()*candidates.length)];
+    if(events.every(x=>Math.abs(x-t)>=minGap))events.push(t);
+  }
+  // Para durações curtas em que não seja possível separar dois eventos,
+  // não iniciar aceleração sobreposta.
+  if(events.length!==2)events=[];
+  events.sort((a,b)=>a-b);
+}
+
+async function startExplosion(){
+  if(!running||paused)return;
+  // O FIGHT é sempre a chamada. Depois dele, sortear uma das três músicas.
+  const musicKeys=['war','carnaval','bombin'];
+  const selected=musicKeys[Math.floor(Math.random()*musicKeys.length)];
+  const cue=await play('siren');
+  if(!running||paused)return;
+  const cueDuration=cue?.buffer?.duration||1;
+  explosionUntil=Date.now()+(cueDuration+15)*1000;
+  const source=await play(selected,15,cueDuration);
+  if(!running||paused||Date.now()>=explosionUntil){
+   if(source)try{source.stop()}catch(e){}
+  }else music=source;
+}
+
+function stopExplosion(){
+ if(music)try{music.stop()}catch(e){}
+ music=null;
+ explosionUntil=0;
+}
+
+function showTime(seconds){
+ const s=Math.max(0,Math.ceil(seconds));
+ $('clock').textContent=
+ String(Math.floor(s/60)).padStart(2,'0')+':'+
+ String(s%60).padStart(2,'0');
+}
+
+function paint(seconds){
+ showTime(seconds);
+ $('roundLabel').textContent='ROUND '+round+' / '+total;
+ let color='#198447',text='LUTA';
+ $('explosion').textContent='';
+ if(phase==='rest'){
+  color='#b52d35';text='DESCANSO';
+ }else if(explosionUntil>Date.now()){
+  color='#e66b00';text='ACELERAÇÃO';
+  $('explosion').textContent=
+   Math.ceil((explosionUntil-Date.now())/1000)+' s';
+ }else if(seconds<=15){
+  color='#e6bb00';text='FINAL DO ROUND';
+ }
+ $('display').style.background=color;
+ $('display').style.color=color==='#e6bb00'?'#111':'white';
+ $('phase').textContent=paused?'PAUSADO':text;
+}
+
+function beginFight(){
+ phase='fight';
+ warned=false;
+ planExplosions();
+ deadline=Date.now()+fight*1000;
+ bell(1);
+ paint(fight);
+}
+
+async function startTraining(){
+ if(running)return;
+ if(!sounds.bell){
+  alert('Importe o sino nas configurações de áudio.');
+  return;
+ }
+ await audioReady();
+ total=Math.max(1,Math.min(100,Number($('rounds').value)||5));
+ fight=Math.max(30,Math.min(3600,Number($('fight').value)||180));
+ rest=Math.max(0,Math.min(600,Number($('rest').value)||0));
+ round=1;running=true;paused=false;
+ $('settings').hidden=true;
+ $('start').hidden=true;
+ $('pause').hidden=false;
+ $('end').hidden=false;
+ beginFight();
+ timer=setInterval(tick,100);
+ try{
+ if('wakeLock' in navigator)
+ wakeLock=await navigator.wakeLock.request('screen');
+ }catch(e){}
+}
+
+function tick(){
+ if(!running||paused)return;
+ const left=(deadline-Date.now())/1000;
+ if(left<=0){
+  if(phase==='fight'){
+   stopExplosion();
+   bell(3);
+   if(round>=total){
+    finish();
+    return;
+   }
+   if(rest===0){
+    round++;
+    phase='rest';
+    deadline=Date.now()+2000;
+   }else{
+    phase='rest';
+    deadline=Date.now()+rest*1000;
+   }
+  }else{
+   if(rest!==0)round++;
+   beginFight();
+  }
+  return;
+ }
+ if(phase==='fight'){
+  if(explosionUntil&&Date.now()>=explosionUntil)
+   stopExplosion();
+  if(left<=15&&!warned){
+   warned=true;
+   wood();
+  }
+  if(events.length&&fight-left>=events[0]){
+   events.shift();
+   if(left>=30&&!explosionUntil)startExplosion();
+  }
+ }
+ paint(left);
+}
+
+function pauseTraining(){
+ if(!running)return;
+ if(!paused){
+  remaining=Math.max(0,deadline-Date.now());
+  paused=true;
+  stopExplosion();
+  stopSounds();
+  $('pause').textContent='CONTINUAR';
+  $('phase').textContent='PAUSADO';
+ }else{
+  ambient();
+  ctx.resume();
+  deadline=Date.now()+remaining;
+  paused=false;
+  $('pause').textContent='PAUSAR';
+ }
+}
+
+function finish(){
+ running=false;
+ paused=false;
+ clearInterval(timer);
+ stopExplosion();
+ $('phase').textContent='TREINO CONCLUÍDO';
+ $('display').style.background='#202020';
+ $('display').style.color='white';
+ $('explosion').textContent='';
+ showTime(0);
+ $('settings').hidden=false;
+ $('start').hidden=false;
+ $('pause').hidden=true;
+ $('end').hidden=true;
+ $('pause').textContent='PAUSAR';
+ if(wakeLock){
+  wakeLock.release().catch(()=>{});
+  wakeLock=null;
+ }
+}
+
+function endTraining(){
+ if(!confirm('Encerrar o treino agora?'))return;
+ stopSounds();
+ finish();
+ $('phase').textContent='TREINO ENCERRADO';
+}
+</script>
+</body>
+</html>
