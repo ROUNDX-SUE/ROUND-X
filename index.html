@@ -139,7 +139,16 @@ async function loadSounds(){
  $('audioStatus').textContent='Armazenamento local indisponível.';
  }
 }
-loadSounds();
+loadSounds().then(async()=>{
+  try{
+    const response=await fetch('./sino.mp3');
+    if(!response.ok)throw new Error();
+    sounds['bell']=await response.arrayBuffer();
+    $('audioStatus').textContent='Sino de ringue pronto.';
+  }catch(e){
+    $('audioStatus').textContent='Erro ao carregar o sino.';
+  }
+});
 
 async function importAudio(key,input){
  const file=input.files[0];
