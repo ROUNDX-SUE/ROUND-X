@@ -69,9 +69,9 @@ small{color:#aaa}
 <input type="file" accept="audio/*" onchange="importAudio('siren',this)">
 <button onclick="testSound('siren')">TESTAR FIGHT</button>
 
-<label>Phonk</label>
-<input type="file" accept="audio/*" onchange="importAudio('phonk',this)">
-<button onclick="testSound('phonk')">TESTAR PHONK</button>
+<label>Carnaval</label>
+<input type="file" accept="audio/*" onchange="importAudio('carnaval',this)">
+<button onclick="testSound('carnaval')">TESTAR CARNAVAL</button>
 
 <label>War Drums</label>
 <input type="file" accept="audio/*" onchange="importAudio('war',this)">
@@ -237,7 +237,7 @@ function planExplosions(){
 async function startExplosion(){
   if(!running||paused)return;
   // O FIGHT é sempre a chamada. Depois dele, sortear uma das três músicas.
-  const musicKeys=['phonk','war','bombin'];
+  const musicKeys=['war','carnaval','bombin'];
   const selected=musicKeys[Math.floor(Math.random()*musicKeys.length)];
   const cue=await play('siren');
   if(!running||paused)return;
