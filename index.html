@@ -103,9 +103,16 @@ let phase='fight',deadline=0,remaining=0;
 let timer=null,events=[],explosionUntil=0;
 let warned=false,wakeLock=null,explosionStarting=false;
 
+let exclusiveAudio=false;
+function setAudioMode(exclusive){
+ exclusiveAudio=exclusive;
+ if('audioSession' in navigator){
+  try{navigator.audioSession.type=exclusive?'transient-solo':'ambient'}catch(e){}
+ }
+}
 function ambient(){
  if('audioSession' in navigator){
-  try{navigator.audioSession.type='ambient'}catch(e){}
+  try{navigator.audioSession.type=exclusiveAudio?'transient-solo':'ambient'}catch(e){}
  }
 }
 
@@ -199,6 +206,7 @@ async function testSound(key){
 }
 
 function stopSounds(){
+ setAudioMode(false);
  for(const s of sources){
   try{s.stop()}catch(e){}
  }
@@ -247,7 +255,8 @@ async function startExplosion(){
     const selected=available[Math.floor(Math.random()*available.length)];
 
     // A chamada FIGHT toca primeiro; a música entra logo após seu término.
-    const cue=await play('siren');
+    setAudioMode(true);
+     const cue=await play('siren');
     if(!running||paused)return;
     if(!cue){
       $('audioStatus').textContent='Importe o áudio FIGHT antes de iniciar a aceleração.';
@@ -268,10 +277,12 @@ async function startExplosion(){
     explosionUntil=0;
   }finally{
     explosionStarting=false;
+     if(!music)setAudioMode(false);
   }
 }
 
 function stopExplosion(){
+ setAudioMode(false);
  if(music)try{music.stop()}catch(e){}
  music=null;
  explosionUntil=0;
