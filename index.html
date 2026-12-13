@@ -7,6 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#111111">
 <title>ROUND X</title>
+<link rel="apple-touch-icon" sizes="180x180" href="./roundx-icon.png">
+<link rel="icon" type="image/png" href="./roundx-icon.png">
 <style>
 *{box-sizing:border-box}
 body{background:#111;color:white;font-family:Arial,sans-serif;margin:0;padding:20px;text-align:center}
@@ -107,12 +109,12 @@ let exclusiveAudio=false;
 function setAudioMode(exclusive){
  exclusiveAudio=exclusive;
  if('audioSession' in navigator){
-  try{navigator.audioSession.type=exclusive?'transient-solo':'ambient'}catch(e){}
+  try{navigator.audioSession.type=exclusive?'transient':'ambient'}catch(e){}
  }
 }
 function ambient(){
  if('audioSession' in navigator){
-  try{navigator.audioSession.type=exclusiveAudio?'transient-solo':'ambient'}catch(e){}
+  try{navigator.audioSession.type=exclusiveAudio?'transient':'ambient'}catch(e){}
  }
 }
 
