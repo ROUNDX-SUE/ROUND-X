@@ -105,16 +105,17 @@ let phase='fight',deadline=0,remaining=0;
 let timer=null,events=[],explosionUntil=0;
 let warned=false,wakeLock=null,explosionStarting=false;
 
+ 
 let exclusiveAudio=false;
 function setAudioMode(exclusive){
  exclusiveAudio=exclusive;
  if('audioSession' in navigator){
-  try{navigator.audioSession.type=exclusive?'transient':'ambient'}catch(e){}
+  try{navigator.audioSession.type=exclusive?'transient-solo':'ambient'}catch(e){}
  }
 }
 function ambient(){
  if('audioSession' in navigator){
-  try{navigator.audioSession.type=exclusiveAudio?'transient':'ambient'}catch(e){}
+  try{navigator.audioSession.type=exclusiveAudio?'transient-solo':'ambient'}catch(e){}
  }
 }
 
