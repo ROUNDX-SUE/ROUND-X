@@ -285,11 +285,11 @@ async function startExplosion(){
 }
 
 function stopExplosion(){
- setAudioMode(false);
+
  if(music)try{music.stop()}catch(e){}
  music=null;
  explosionUntil=0;
-}
+setAudioMode(false);}
 
 function showTime(seconds){
  const s=Math.max(0,Math.ceil(seconds));
