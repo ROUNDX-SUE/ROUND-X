@@ -12,7 +12,9 @@
 <style>
 *{box-sizing:border-box}
 body{background:#111;color:white;font-family:Arial,sans-serif;margin:0;padding:20px;text-align:center}
-main{max-width:480px;margin:auto}
+main{max-width:480px;margin:auto;position:relative}
+.refresh{position:absolute;right:0;top:0;width:36px;height:36px;padding:0;margin:0;font-size:23px;background:#303030;color:#ff7900}
+.version{font-size:10px;color:#aaa;margin-top:8px}
 h1{font-size:48px;font-style:italic;margin:12px 0}
 h1 span{color:#ff7900}
 .subtitle{color:#aaa;letter-spacing:4px;font-size:12px}
@@ -34,6 +36,7 @@ small{color:#aaa}
 </head>
 <body>
 <main>
+<button class="refresh" aria-label="Atualizar aplicativo" title="Atualizar aplicativo" onclick="refreshApp()">⟳</button>
 <h1>ROUND <span>X</span></h1>
 <div class="subtitle">MUAY THAI TIMER</div>
 
@@ -71,14 +74,14 @@ small{color:#aaa}
 <input type="file" onchange="importAudio('siren',this)">
 <button onclick="testSound('siren')">TESTAR FIGHT</button>
 
-<label>Guns N’ Roses — Sweet Child O’ Mine (00:15–00:30)</label>
-<input type="file" onchange="importAudio('guns',this)">
-<button onclick="testSound('guns')">TESTAR GUNS N’ ROSES</button>
+<label>Rock Intro — MP3 de 15 segundos</label>
+<input type="file" onchange="importAudio('rockintro',this)">
+<button onclick="testSound('rockintro')">TESTAR ROCK INTRO</button>
 
-<label>Snow Patrol — Run (03:20–03:35)</label>
-<input type="file" accept="audio/*" onchange="importAudio('snow',this)">
-<button onclick="testSound('snow')">TESTAR SNOW PATROL</button>
-<small>Importe trechos de 15 s ou os arquivos completos. Somente arquivos locais, sem propagandas.</small>
+<label>Sport Rock — MP3 de 15 segundos</label>
+<input type="file" accept="audio/*" onchange="importAudio('sportrock',this)">
+<button onclick="testSound('sportrock')">TESTAR SPORT ROCK</button>
+<small>Importe os MP3 já recortados em 15 segundos. Somente arquivos locais, sem propagandas.</small>
 <label>War Drums</label>
 <input type="file" onchange="importAudio('war',this)">
 <button onclick="testSound('war')">TESTAR WAR DRUMS</button>
@@ -97,6 +100,7 @@ small{color:#aaa}
 </details>
 </div>
 
+<div class="version">Versão 19/12 — MP3 local</div>
 </main>
 
 
@@ -112,7 +116,7 @@ let timer=null,events=[],explosionUntil=0;
 let warned=false,wakeLock=null,explosionStarting=false;
 
  
-const clips={guns:{start:15},snow:{start:200}};
+const clips={rockintro:{start:0},sportrock:{start:0}};
 let exclusiveAudio=false;
 function setAudioMode(exclusive){
  exclusiveAudio=exclusive;
@@ -196,7 +200,7 @@ async function play(key,limit=0,delay=0,offset=0){
  const source=ctx.createBufferSource();
  const gain=ctx.createGain();
  source.buffer=buffer;
- const boost=key==='siren'?2:['war','guns','bombin','snow'].includes(key)?1.5:1;
+ const boost=key==='siren'?2:['war','rockintro','bombin','sportrock'].includes(key)?1.5:1;
  gain.gain.value=Number($('volume').value)*boost;
  source.connect(gain);
  if(boost>1){
@@ -223,7 +227,7 @@ async function testSound(key){
   $('audioStatus').textContent='Importe este áudio primeiro.';
   return;
  }
- await play(key,clips[key]?15:0);
+ await play(key,['war','bombin','rockintro','sportrock'].includes(key)?15:0);
 }
 
 function stopSounds(){
@@ -268,7 +272,7 @@ async function startExplosion(){
   explosionStarting=true;
   try{
     // Sortear somente entre as músicas realmente importadas neste navegador.
-    const available=['war','guns','bombin','snow'].filter(key=>sounds[key]);
+    const available=['war','rockintro','bombin','sportrock'].filter(key=>sounds[key]);
     if(!available.length){
       $('audioStatus').textContent='Nenhuma música de aceleração foi importada.';
       return;
@@ -453,6 +457,14 @@ function finish(){
   wakeLock.release().catch(()=>{});
   wakeLock=null;
  }
+}
+
+function refreshApp(){
+ if(running && !confirm("Atualizar e encerrar o treino atual?"))return;
+ stopSounds();
+ const url=new URL(location.href);
+ url.searchParams.set("v",Date.now().toString());
+ location.replace(url.href);
 }
 
 function endTraining(){
