@@ -78,7 +78,7 @@ small{color:#aaa}
 <label>Snow Patrol — Run (03:20–03:35)</label>
 <input type="file" accept="audio/*" onchange="importAudio('snow',this)">
 <button onclick="testSound('snow')">TESTAR SNOW PATROL</button>
-<small>Importe trechos de 15 s ou os arquivos completos. Sem arquivo local, será tentado o YouTube.</small>
+<small>Importe trechos de 15 s ou os arquivos completos. Somente arquivos locais, sem propagandas.</small>
 <label>War Drums</label>
 <input type="file" onchange="importAudio('war',this)">
 <button onclick="testSound('war')">TESTAR WAR DRUMS</button>
@@ -96,9 +96,9 @@ small{color:#aaa}
 <p id="audioStatus"><small>Importe seus arquivos de áudio.</small></p>
 </details>
 </div>
-<div id="videoPanel" hidden><div id="ytPlayer"></div><small>Reprodução pelo YouTube</small></div>
+
 </main>
-<script src="https://www.youtube.com/iframe_api"></script>
+
 
 <script>
 const $=id=>document.getElementById(id);
@@ -112,17 +112,7 @@ let timer=null,events=[],explosionUntil=0;
 let warned=false,wakeLock=null,explosionStarting=false;
 
  
-let yt=null,ytReady=false,ytTimeout=null,ytActive=false;
-const clips={guns:{id:'1w7OgIMMRc4',start:15},snow:{id:'AOBs8dU4Pb8',start:200}};
-window.onYouTubeIframeAPIReady=function(){
- yt=new YT.Player('ytPlayer',{width:'100%',height:220,playerVars:{playsinline:1},events:{onReady:()=>{ytReady=true},onError:()=>{$('audioStatus').textContent='YouTube indisponível. Importe o MP3 nas configurações.';stopVideo();}}});
-};
-function stopVideo(){clearTimeout(ytTimeout);ytActive=false;if(ytReady)try{yt.stopVideo()}catch(e){} $('videoPanel').hidden=true;}
-function playVideo(key,delay=0,offset=0,duration=15){
- if(!ytReady){$('audioStatus').textContent='YouTube ainda não disponível. Importe o áudio local.';return false;}
- const c=clips[key];ytActive=true;
- ytTimeout=setTimeout(()=>{if(!ytActive)return;$('videoPanel').hidden=false;yt.setVolume(Number($('volume').value)*100);yt.loadVideoById({videoId:c.id,startSeconds:c.start+offset,endSeconds:c.start+offset+duration});ytTimeout=setTimeout(stopVideo,duration*1000);},delay*1000);return true;
-}
+const clips={guns:{start:15},snow:{start:200}};
 let exclusiveAudio=false;
 function setAudioMode(exclusive){
  exclusiveAudio=exclusive;
@@ -230,7 +220,6 @@ async function play(key,limit=0,delay=0,offset=0){
 
 async function testSound(key){
  if(!sounds[key]){
-  if(clips[key]&&ytReady){stopVideo();playVideo(key);return;}
   $('audioStatus').textContent='Importe este áudio primeiro.';
   return;
  }
@@ -238,7 +227,6 @@ async function testSound(key){
 }
 
 function stopSounds(){
- stopVideo();
  setAudioMode(false);
  for(const s of sources){
   try{s.stop()}catch(e){}
@@ -280,7 +268,7 @@ async function startExplosion(){
   explosionStarting=true;
   try{
     // Sortear somente entre as músicas realmente importadas neste navegador.
-    const available=['war','guns','bombin','snow'].filter(key=>sounds[key]||(clips[key]&&ytReady));
+    const available=['war','guns','bombin','snow'].filter(key=>sounds[key]);
     if(!available.length){
       $('audioStatus').textContent='Nenhuma música de aceleração foi importada.';
       return;
@@ -299,7 +287,6 @@ async function startExplosion(){
     explosionUntil=Date.now()+(cueDuration+15)*1000;
 
     const source=sounds[selected]?await play(selected,15,cueDuration):null;
-    if(!sounds[selected]&&clips[selected]){if(running&&!paused&&playVideo(selected,cueDuration))return;}
     if(!running||paused||!source){
       if(source)try{source.stop()}catch(e){}
       if(!source)$('audioStatus').textContent='Não foi possível iniciar a música sorteada. Confira se ela foi importada.';
@@ -311,12 +298,11 @@ async function startExplosion(){
     explosionUntil=0;
   }finally{
     explosionStarting=false;
-     if(!music&&!ytActive)setAudioMode(false);
+     if(!music)setAudioMode(false);
   }
 }
 
 function stopExplosion(){
- stopVideo();
 
  if(music)try{music.stop()}catch(e){}
  music=null;
