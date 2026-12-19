@@ -71,10 +71,14 @@ small{color:#aaa}
 <input type="file" onchange="importAudio('siren',this)">
 <button onclick="testSound('siren')">TESTAR FIGHT</button>
 
-<label>Carnaval</label>
-<input type="file" onchange="importAudio('carnaval',this)">
-<button onclick="testSound('carnaval')">TESTAR CARNAVAL</button>
+<label>Guns N’ Roses — Sweet Child O’ Mine (00:15–00:30)</label>
+<input type="file" onchange="importAudio('guns',this)">
+<button onclick="testSound('guns')">TESTAR GUNS N’ ROSES</button>
 
+<label>Snow Patrol — Run (03:20–03:35)</label>
+<input type="file" accept="audio/*" onchange="importAudio('snow',this)">
+<button onclick="testSound('snow')">TESTAR SNOW PATROL</button>
+<small>Importe trechos de 15 s ou os arquivos completos. Sem arquivo local, será tentado o YouTube.</small>
 <label>War Drums</label>
 <input type="file" onchange="importAudio('war',this)">
 <button onclick="testSound('war')">TESTAR WAR DRUMS</button>
@@ -92,7 +96,9 @@ small{color:#aaa}
 <p id="audioStatus"><small>Importe seus arquivos de áudio.</small></p>
 </details>
 </div>
+<div id="videoPanel" hidden><div id="ytPlayer"></div><small>Reprodução pelo YouTube</small></div>
 </main>
+<script src="https://www.youtube.com/iframe_api"></script>
 
 <script>
 const $=id=>document.getElementById(id);
@@ -106,6 +112,17 @@ let timer=null,events=[],explosionUntil=0;
 let warned=false,wakeLock=null,explosionStarting=false;
 
  
+let yt=null,ytReady=false,ytTimeout=null,ytActive=false;
+const clips={guns:{id:'1w7OgIMMRc4',start:15},snow:{id:'AOBs8dU4Pb8',start:200}};
+window.onYouTubeIframeAPIReady=function(){
+ yt=new YT.Player('ytPlayer',{width:'100%',height:220,playerVars:{playsinline:1},events:{onReady:()=>{ytReady=true},onError:()=>{$('audioStatus').textContent='YouTube indisponível. Importe o MP3 nas configurações.';stopVideo();}}});
+};
+function stopVideo(){clearTimeout(ytTimeout);ytActive=false;if(ytReady)try{yt.stopVideo()}catch(e){} $('videoPanel').hidden=true;}
+function playVideo(key,delay=0,offset=0,duration=15){
+ if(!ytReady){$('audioStatus').textContent='YouTube ainda não disponível. Importe o áudio local.';return false;}
+ const c=clips[key];ytActive=true;
+ ytTimeout=setTimeout(()=>{if(!ytActive)return;$('videoPanel').hidden=false;yt.setVolume(Number($('volume').value)*100);yt.loadVideoById({videoId:c.id,startSeconds:c.start+offset,endSeconds:c.start+offset+duration});ytTimeout=setTimeout(stopVideo,duration*1000);},delay*1000);return true;
+}
 let exclusiveAudio=false;
 function setAudioMode(exclusive){
  exclusiveAudio=exclusive;
@@ -182,7 +199,7 @@ async function importAudio(key,input){
  }
 }
 
-async function play(key,limit=0,delay=0){
+async function play(key,limit=0,delay=0,offset=0){
  if(!sounds[key])return null;
  await audioReady();
  const buffer=await ctx.decodeAudioData(sounds[key].slice(0));
@@ -195,20 +212,23 @@ async function play(key,limit=0,delay=0){
  sources.add(source);
  source.onended=()=>sources.delete(source);
  const when=ctx.currentTime+delay;
- source.start(when);
+ const startOffset=clips[key] && buffer.duration>=clips[key].start+15 ? clips[key].start : 0;
+  source.start(when,startOffset+offset);
  if(limit)source.stop(when+limit);
  return source;
 }
 
 async function testSound(key){
  if(!sounds[key]){
+  if(clips[key]&&ytReady){stopVideo();playVideo(key);return;}
   $('audioStatus').textContent='Importe este áudio primeiro.';
   return;
  }
- await play(key);
+ await play(key,clips[key]?15:0);
 }
 
 function stopSounds(){
+ stopVideo();
  setAudioMode(false);
  for(const s of sources){
   try{s.stop()}catch(e){}
@@ -250,7 +270,7 @@ async function startExplosion(){
   explosionStarting=true;
   try{
     // Sortear somente entre as músicas realmente importadas neste navegador.
-    const available=['war','carnaval','bombin'].filter(key=>sounds[key]);
+    const available=['war','guns','bombin','snow'].filter(key=>sounds[key]||(clips[key]&&ytReady));
     if(!available.length){
       $('audioStatus').textContent='Nenhuma música de aceleração foi importada.';
       return;
@@ -268,7 +288,8 @@ async function startExplosion(){
     const cueDuration=Math.max(0.1,cue.buffer?.duration||1);
     explosionUntil=Date.now()+(cueDuration+15)*1000;
 
-    const source=await play(selected,15,cueDuration);
+    const source=sounds[selected]?await play(selected,15,cueDuration):null;
+    if(!sounds[selected]&&clips[selected]){if(running&&!paused&&playVideo(selected,cueDuration))return;}
     if(!running||paused||!source){
       if(source)try{source.stop()}catch(e){}
       if(!source)$('audioStatus').textContent='Não foi possível iniciar a música sorteada. Confira se ela foi importada.';
@@ -280,11 +301,12 @@ async function startExplosion(){
     explosionUntil=0;
   }finally{
     explosionStarting=false;
-     if(!music)setAudioMode(false);
+     if(!music&&!ytActive)setAudioMode(false);
   }
 }
 
 function stopExplosion(){
+ stopVideo();
 
  if(music)try{music.stop()}catch(e){}
  music=null;
@@ -303,7 +325,10 @@ function paint(seconds){
  $('roundLabel').textContent='ROUND '+round+' / '+total;
  let color='#198447',text='LUTA';
  $('explosion').textContent='';
- if(phase==='rest'){
+ if(phase==='prep'){
+  color='#303030';text='PREPARAÇÃO';
+  $('explosion').textContent='POSICIONEM-SE!';
+ }else if(phase==='rest'){
   color='#b52d35';text='DESCANSO';
  }else if(explosionUntil>Date.now()){
   color='#e66b00';text='ACELERAÇÃO';
@@ -341,7 +366,9 @@ async function startTraining(){
  $('start').hidden=true;
  $('pause').hidden=false;
  $('end').hidden=false;
- beginFight();
+ phase='prep';
+ deadline=Date.now()+10000;
+ paint(10);
  timer=setInterval(tick,100);
  try{
  if('wakeLock' in navigator)
@@ -353,6 +380,10 @@ function tick(){
  if(!running||paused)return;
  const left=(deadline-Date.now())/1000;
  if(left<=0){
+  if(phase==='prep'){
+   beginFight();
+   return;
+  }
   if(phase==='fight'){
    stopExplosion();
    bell(3);
