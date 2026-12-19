@@ -206,9 +206,19 @@ async function play(key,limit=0,delay=0,offset=0){
  const source=ctx.createBufferSource();
  const gain=ctx.createGain();
  source.buffer=buffer;
- gain.gain.value=Number($('volume').value);
+ const boost=key==='siren'?2:['war','guns','bombin','snow'].includes(key)?1.5:1;
+ gain.gain.value=Number($('volume').value)*boost;
  source.connect(gain);
- gain.connect(ctx.destination);
+ if(boost>1){
+  const compressor=ctx.createDynamicsCompressor();
+  compressor.threshold.value=-6;
+  compressor.knee.value=6;
+  compressor.ratio.value=12;
+  compressor.attack.value=0.003;
+  compressor.release.value=0.12;
+  gain.connect(compressor);
+  compressor.connect(ctx.destination);
+ }else gain.connect(ctx.destination);
  sources.add(source);
  source.onended=()=>sources.delete(source);
  const when=ctx.currentTime+delay;
